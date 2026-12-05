@@ -6,6 +6,7 @@ Check Please! **tam sürümüne** (Unity 6000.5, IL2CPP) geçiş. Demo için 0.1
 
 - **BepInEx 6 (IL2CPP)**: eklenti `BasePlugin` oldu, hedef .NET 6. Oyunun tipleri artık `Il2CppCheckPlease` ad alanında.
 - Il2CppInterop bu Unity sürümünde sınıf ekleyemediği için ModKit hiç sınıf eklemiyor: hazır olma kontrolü `GameManager.Update` postfix'i ile, `ModEvents` oyunun `GameEvents` tetikleme metotlarına postfix'lerle çalışıyor.
+- IL2CPP bazı `GameEvents` tetikleme metotlarını çağıranların içine gömmüş; bu olaylar başka kaynaktan geliyor: `DayPhaseChanged`/`DayStarted`/`DayEnded` her karede `DayCycleManager.Phase` izlenerek, `CustomerSeated`/`OrderTaken`/`FoodDelivered`/`CustomerLeft` ise `CustomerController.SitDown/ResolveOrder/ReceiveFood/Die/Leave` patch'leriyle.
 - Yeni olaylar: `MissionReady`, `BiomeEventWarning/Started/Averted/Cancelled`, `ProficiencyTierUnlocked`, `ShopModeChanged`.
 - `ContentApi.AddFood` ve mod.json: `serveTemp` (Hot/Cold/None). Yeni malzeme `Nuts`.
 - `Il2CppList.Items(...)`: oyunun IL2CPP listelerini LINQ ile kullanmak için.

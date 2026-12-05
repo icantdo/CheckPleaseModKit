@@ -9,9 +9,12 @@ namespace CheckPlease.ModKit
     /// These are ordinary C# events. Handler exceptions are caught and logged so one broken mod cannot break the game or other mods.
     /// </summary>
     /// <remarks>
-    /// Fed by Harmony postfixes on the game's static raise methods (<c>GameEvents.DayStarted(int)</c> and so on),
-    /// not by subscribing to the game's IL2CPP delegates: converting a C# delegate to IL2CPP needs class injection,
-    /// which does not work on this Unity version. Each event is patched on its own; if one cannot be, only that event is lost.
+    /// Not fed by the game's IL2CPP delegates: converting a C# delegate to IL2CPP needs class injection, which does not work on this Unity version.
+    /// Most events use Harmony postfixes on the game's static raise methods (<c>GameEvents.GoldEarned(int)</c> ...).
+    /// IL2CPP inlined some of those raise methods into their callers, so their patches never run. Those events come from elsewhere instead:
+    /// day events from watching <c>DayCycleManager.Phase</c> every frame, customer events from patches on the
+    /// <c>CustomerController</c> methods that raise them (<c>SitDown</c>, <c>ResolveOrder</c>, <c>ReceiveFood</c>, <c>Die</c>, <c>Leave</c>).
+    /// Each source is patched on its own; if one cannot be, only that event is lost.
     /// </remarks>
     public static class ModEvents
     {
@@ -55,17 +58,10 @@ namespace CheckPlease.ModKit
             int ok = 0, total = 0;
             void P(string target, string postfix) { total++; if (Patch(target, postfix)) ok++; }
 
-            P(nameof(GameEvents.DayPhaseChanged), nameof(OnDayPhaseChanged));
-            P(nameof(GameEvents.DayStarted), nameof(OnDayStarted));
-            P(nameof(GameEvents.DayEnded), nameof(OnDayEnded));
             P(nameof(GameEvents.GoldChanged), nameof(OnGoldChanged));
             P(nameof(GameEvents.GoldEarned), nameof(OnGoldEarned));
             P(nameof(GameEvents.CustomerSpawned), nameof(OnCustomerSpawned));
-            P(nameof(GameEvents.CustomerSeated), nameof(OnCustomerSeated));
-            P(nameof(GameEvents.OrderTaken), nameof(OnOrderTaken));
             P(nameof(GameEvents.FoodReady), nameof(OnFoodReady));
-            P(nameof(GameEvents.FoodDelivered), nameof(OnFoodDelivered));
-            P(nameof(GameEvents.CustomerLeft), nameof(OnCustomerLeft));
             P(nameof(GameEvents.StatCounterChanged), nameof(OnStatCounterChanged));
             P(nameof(GameEvents.MissionCompleted), nameof(OnMissionCompleted));
             P(nameof(GameEvents.MedalEarned), nameof(OnMedalEarned));
@@ -80,39 +76,109 @@ namespace CheckPlease.ModKit
             P(nameof(GameEvents.ProficiencyTierUnlocked), nameof(OnProficiencyTierUnlocked));
             P(nameof(GameEvents.ShopModeChanged), nameof(OnShopModeChanged));
 
-            ModKitPlugin.Logger.LogInfo($"Hooked {ok}/{total} game events.");
+            // Inlined in the full release: raised from their callers instead.
+            void C(string method, string prefix, string postfix, string events)
+            {
+                total++;
+                if (PatchMethod(typeof(CustomerController), method, prefix, postfix, events)) ok++;
+            }
+            C("SitDown", null, nameof(SitDownPostfix), nameof(CustomerSeated));
+            C(nameof(CustomerController.ResolveOrder), nameof(WasState), nameof(ResolveOrderPostfix), nameof(OrderTaken));
+            C(nameof(CustomerController.ReceiveFood), nameof(WasState), nameof(ReceiveFoodPostfix), nameof(FoodDelivered));
+            C(nameof(CustomerController.Die), nameof(WasState), nameof(DiePostfix), nameof(CustomerLeft) + " (Died)");
+            C(nameof(CustomerController.Leave), nameof(WasState), nameof(LeavePostfix), nameof(CustomerLeft));
+            total++; ok++; // day events: polled, see Poll()
+            lastPhase = DayCycleManager.Instance != null ? DayCycleManager.Instance.Phase : (DayPhase?)null;
+
+            ModKitPlugin.Logger.LogInfo($"Hooked {ok}/{total} game event sources.");
         }
 
-        private static bool Patch(string target, string postfix)
+        private static bool Patch(string target, string postfix) =>
+            PatchMethod(typeof(GameEvents), target, null, postfix, target);
+
+        private static bool PatchMethod(Type type, string method, string prefix, string postfix, string events)
         {
             try
             {
-                var original = AccessTools.Method(typeof(GameEvents), target)
-                    ?? throw new MissingMethodException($"GameEvents.{target} not found");
-                ModKitPlugin.Harmony.Patch(original, postfix: new HarmonyMethod(typeof(ModEvents), postfix));
+                var original = AccessTools.Method(type, method)
+                    ?? throw new MissingMethodException($"{type.Name}.{method} not found");
+                ModKitPlugin.Harmony.Patch(original,
+                    prefix: prefix != null ? new HarmonyMethod(typeof(ModEvents), prefix) : null,
+                    postfix: new HarmonyMethod(typeof(ModEvents), postfix));
                 return true;
             }
             catch (Exception e)
             {
-                ModKitPlugin.failedPatches.Add("GameEvents." + target);
-                ModKitPlugin.Logger.LogError($"Event '{target}' could not be hooked; ModEvents.{target} will never fire. Reason: {e.Message}");
+                ModKitPlugin.failedPatches.Add(type.Name + "." + method);
+                ModKitPlugin.Logger.LogError($"Event source {type.Name}.{method} could not be hooked; ModEvents.{events} will never fire. Reason: {e.Message}");
                 return false;
             }
         }
 
-        // ---- Postfixes. Parameter names must match the game's (Harmony binds by name). ----
+        // ---- Day events: watched every frame from ModKit's GameManager.Update postfix ----
 
-        private static void OnDayPhaseChanged(DayPhase p) => Raise(nameof(DayPhaseChanged), DayPhaseChanged, p);
-        private static void OnDayStarted(int day) => Raise(nameof(DayStarted), DayStarted, day);
-        private static void OnDayEnded(DayStats stats) => Raise(nameof(DayEnded), DayEnded, stats);
+        private static DayPhase? lastPhase;
+
+        internal static void Poll()
+        {
+            var dcm = DayCycleManager.Instance;
+            if (dcm == null) return;
+            var phase = dcm.Phase;
+            if (lastPhase == phase) return;
+            var previous = lastPhase;
+            lastPhase = phase;
+            if (previous == null) return; // first sighting (e.g. after a scene change): nothing changed yet
+
+            Raise(nameof(DayPhaseChanged), DayPhaseChanged, phase);
+            if (phase == DayPhase.Service && previous == DayPhase.Prep)
+                Raise(nameof(DayStarted), DayStarted, GameManager.Instance != null ? GameManager.Instance.DayNumber : 0);
+            else if (phase == DayPhase.Summary)
+                Raise(nameof(DayEnded), DayEnded, dcm.TodayStats);
+        }
+
+        // ---- Customer events: raised when the caller really changed the customer's state ----
+
+        private static void WasState(CustomerController __instance, out CustomerState __state) => __state = __instance.State;
+
+        private static void SitDownPostfix(CustomerController __instance)
+        {
+            // SitDown returns early (without the game's event) if the guest is no longer thinking.
+            if (__instance.State == CustomerState.Thinking) Raise(nameof(CustomerSeated), CustomerSeated, __instance);
+        }
+
+        private static void ResolveOrderPostfix(CustomerController __instance, CustomerState __state)
+        {
+            if (__state == CustomerState.ReadyToOrder && __instance.State == CustomerState.WaitingForFood)
+                Raise(nameof(OrderTaken), OrderTaken, __instance);
+        }
+
+        private static void ReceiveFoodPostfix(CustomerController __instance, CustomerState __state)
+        {
+            if (__state == CustomerState.WaitingForFood && __instance.State == CustomerState.Eating)
+                Raise(nameof(FoodDelivered), FoodDelivered, __instance);
+        }
+
+        private static bool CanLeave(CustomerState s) =>
+            s != CustomerState.Leaving && s != CustomerState.LeavingUnhappy && s != CustomerState.Dead;
+
+        private static void DiePostfix(CustomerController __instance, CustomerState __state)
+        {
+            if (CanLeave(__state) && __instance.State == CustomerState.Dead)
+                Raise(nameof(CustomerLeft), CustomerLeft, __instance, LeaveReason.Died);
+        }
+
+        private static void LeavePostfix(CustomerController __instance, LeaveReason reason, CustomerState __state)
+        {
+            if (CanLeave(__state) && !CanLeave(__instance.State))
+                Raise(nameof(CustomerLeft), CustomerLeft, __instance, reason);
+        }
+
+        // ---- Postfixes on GameEvents raise methods. Parameter names must match the game's (Harmony binds by name). ----
+
         private static void OnGoldChanged(int total) => Raise(nameof(GoldChanged), GoldChanged, total);
         private static void OnGoldEarned(int amount) => Raise(nameof(GoldEarned), GoldEarned, amount);
         private static void OnCustomerSpawned(CustomerGroup g) => Raise(nameof(CustomerSpawned), CustomerSpawned, g);
-        private static void OnCustomerSeated(CustomerController c) => Raise(nameof(CustomerSeated), CustomerSeated, c);
-        private static void OnOrderTaken(CustomerController c) => Raise(nameof(OrderTaken), OrderTaken, c);
         private static void OnFoodReady(FoodItem f) => Raise(nameof(FoodReady), FoodReady, f);
-        private static void OnFoodDelivered(CustomerController c) => Raise(nameof(FoodDelivered), FoodDelivered, c);
-        private static void OnCustomerLeft(CustomerController c, LeaveReason r) => Raise(nameof(CustomerLeft), CustomerLeft, c, r);
         private static void OnStatCounterChanged(StatCounterId id, int value) => Raise(nameof(StatCounterChanged), StatCounterChanged, id, value);
         private static void OnMissionCompleted(MissionDefinition m) => Raise(nameof(MissionCompleted), MissionCompleted, m);
         private static void OnMedalEarned(int total) => Raise(nameof(MedalEarned), MedalEarned, total);

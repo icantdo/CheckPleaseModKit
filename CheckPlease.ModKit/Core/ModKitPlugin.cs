@@ -42,12 +42,21 @@ namespace CheckPlease.ModKit
             }
         }
 
-        private static bool started;
+        private static bool started, pollFailed;
 
-        // Runs every frame once GameManager exists; after startup it returns immediately.
+        // Runs every frame once GameManager exists; after startup it only watches the day phase (ModEvents.Poll).
         private static void GameManagerUpdatePostfix()
         {
-            if (started) return;
+            if (started)
+            {
+                try { ModEvents.Poll(); }
+                catch (Exception e)
+                {
+                    if (!pollFailed) Logger.LogError($"ModEvents.Poll failed (logged once): {e}");
+                    pollFailed = true;
+                }
+                return;
+            }
             try
             {
                 if (!WaitForGame()) return;

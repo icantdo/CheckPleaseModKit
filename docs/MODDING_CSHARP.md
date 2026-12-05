@@ -40,7 +40,7 @@ Tam sürümle gelenler: `MissionReady`, `BiomeEventWarning`, `BiomeEventStarted`
 ```csharp
 ModEvents.GoldEarned += miktar => Log.LogInfo($"{miktar} altın kazanıldı");
 ```
-Bunlar normal C# olaylarıdır. Oyunun kendi `GameEvents` delegate'lerine doğrudan abone olma: IL2CPP'de bu sınıf eklemeyi gerektirir ve bu oyunda çöker.
+Bunlar normal C# olaylarıdır. `DayPhaseChanged`, `DayStarted` ve `DayEnded` faz değişiminden sonraki ilk karede gelir (oyunun kendisinden bir kare sonra). Oyunun kendi `GameEvents` delegate'lerine doğrudan abone olma: IL2CPP'de bu sınıf eklemeyi gerektirir ve bu oyunda çöker.
 İşleyicin hata verirse log'a yazılır; oyun ve diğer modlar etkilenmez.
 
 ### `BalanceApi`: denge değerleri
@@ -107,6 +107,7 @@ Birden çok mod aynı kancaya bağlanabilir; sırayla çalışırlar. Basit say�
   ```
 - Diziler (`Game.Config.foods` gibi) `Il2CppReferenceArray<T>`'dir; okumak için LINQ çalışır, değiştirmek için yeni bir dizi ata.
 - **Kendi `MonoBehaviour`'unu ekleme, `AddComponent<T>()` kullanma, C# lambda'sını oyunun `Il2CppSystem.Action`'ına verme.** Bu oyunda Il2CppInterop yeni sınıf ekleyemiyor ve oyun çöker. Her karede kod çalıştırmak için oyunun bir `Update` metoduna Harmony postfix'i ekle (ModKit de böyle yapıyor).
+- **Küçük metotlar gömülmüş olabilir.** IL2CPP küçük metotları çağıranın içine gömer; o zaman patch hatasız uygulanır ama hiç çalışmaz (bu oyunda örn. `GameEvents.DayEnded`). Patch'inin çalıştığını oyunda bir log satırıyla doğrula; çalışmıyorsa onu çağıran büyük metodu patch'le.
 - Harmony patch'leri normal çalışır. Parametre adları oyununkiyle aynı olmalı; adları `BepInEx\interop\Il2CppCheckPlease.Runtime.dll` içinde görebilirsin.
 - Her ModKit kancasının ve olayının ilk tetiklenişi log'a `[SelfTest] ... fired (works).` olarak yazılır. Kapatmak için `BepInEx\config\com.checkplease.modkit.cfg` içinde `SelfTestLog = false`.
 
