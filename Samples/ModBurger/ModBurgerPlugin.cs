@@ -1,5 +1,6 @@
 using BepInEx;
-using CheckPlease;
+using BepInEx.Unity.IL2CPP;
+using Il2CppCheckPlease;
 using CheckPlease.ModKit;
 using UnityEngine;
 
@@ -8,9 +9,9 @@ namespace ModBurger
     /// <summary>Sample mod: adds a new dish with its recipe upgrade, plus a stove upgrade, to the chef's shop.</summary>
     [BepInPlugin("com.example.modburger", "Mod Burger", "1.0.0")]
     [BepInDependency("com.checkplease.modkit")]
-    public class ModBurgerPlugin : BaseUnityPlugin
+    public class ModBurgerPlugin : BasePlugin
     {
-        private void Awake() => Game.Ready += Register;
+        public override void Load() => Game.Ready += Register;
 
         private void Register()
         {

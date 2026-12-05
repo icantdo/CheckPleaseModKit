@@ -4,14 +4,26 @@ Hızlı başlangıç: [`Templates/CodeMod`](../Templates/CodeMod) klasörünü k
 
 Her API'nin açıklamaları DLL'in yanındaki `CheckPlease.ModKit.xml` sayesinde IDE'nde de görünür.
 
-## Altın kural: `Game.Ready`
-
-Oyun nesnelerine (`GameManager`, `UpgradeManager`, `GameConfig` ...) **`Awake` içinde dokunma**. BepInEx eklentileri oyunun çok erken bir aşamasında yüklenir; orada oyun kodunu çağırmak oyunu açılırken çökertebilir. Bunun yerine:
+## Eklentinin iskeleti (BepInEx 6, IL2CPP)
 
 ```csharp
-private void Awake() => Game.Ready += OnGameReady;   // sadece abone ol
-private void OnGameReady() { /* burada her şeye erişebilirsin */ }
+using BepInEx;
+using BepInEx.Unity.IL2CPP;
+using Il2CppCheckPlease;      // oyunun tipleri (demo'da "CheckPlease" idi)
+using CheckPlease.ModKit;
+
+[BepInPlugin("com.kendi.modum", "Modum", "1.0.0")]
+[BepInDependency("com.checkplease.modkit")]
+public class Plugin : BasePlugin            // BaseUnityPlugin değil
+{
+    public override void Load() => Game.Ready += OnGameReady;   // Awake yerine Load
+    private void OnGameReady() => Log.LogInfo("hazır");           // Logger yerine Log
+}
 ```
+
+## Altın kural: `Game.Ready`
+
+Oyun nesnelerine (`GameManager`, `UpgradeManager`, `GameConfig` ...) **`Load` içinde dokunma**. BepInEx eklentileri oyunun yöneticileri oluşmadan yüklenir. `Load` içinde yalnızca `Game.Ready`'e abone ol; her şeyi `OnGameReady` içinde yap.
 
 Oyun zaten hazırsa ve sen geç abone olursan, işleyicin hemen çağrılır. Eklentine `[BepInDependency("com.checkplease.modkit")]` ekle; böylece ModKit senden önce yüklenir.
 
@@ -23,9 +35,12 @@ Oyun zaten hazırsa ve sen geç abone olursan, işleyicin hemen çağrılır. Ek
 ### `ModEvents`: olaylara tepki ver
 `DayStarted`, `DayEnded`, `DayPhaseChanged`, `GoldEarned`, `GoldChanged`, `CustomerSpawned`, `CustomerSeated`, `OrderTaken`, `FoodReady`, `FoodDelivered`, `CustomerLeft`, `StatCounterChanged`, `MissionCompleted`, `MedalEarned`, `StarEarned`, `UpgradePurchased`, `MapCompleted`.
 
+Tam sürümle gelenler: `MissionReady`, `BiomeEventWarning`, `BiomeEventStarted`, `BiomeEventAverted`, `BiomeEventCancelled`, `ProficiencyTierUnlocked`, `ShopModeChanged`.
+
 ```csharp
-ModEvents.GoldEarned += miktar => Logger.LogInfo($"{miktar} altın kazanıldı");
+ModEvents.GoldEarned += miktar => Log.LogInfo($"{miktar} altın kazanıldı");
 ```
+Bunlar normal C# olaylarıdır. Oyunun kendi `GameEvents` delegate'lerine doğrudan abone olma: IL2CPP'de bu sınıf eklemeyi gerektirir ve bu oyunda çöker.
 İşleyicin hata verirse log'a yazılır; oyun ve diğer modlar etkilenmez.
 
 ### `BalanceApi`: denge değerleri
@@ -57,6 +72,7 @@ ContentApi.AddUpgrade(mapId: null, "pasta_tarifi", "Pasta Tarifi", "Pastayı aç
 - `mapId: null` her haritaya ekler. `KitchenAndFood` şefte, diğerleri garsonda satılır; dükkân karakter başına iki düğme gösterir.
 - Efektler: `UpgradeEffects.Stat(...)`, `UpgradeEffects.UnlockFood(...)`, `UpgradeEffects.EnableMapObject(...)`.
 - Sprite verilmezse başka bir yemeğin/geliştirmenin resmi ödünç alınır.
+- `AddFood(..., serveTemp: FoodTemperature.Cold)`: yemeğin sıcak/soğuk servis edilmesi (tam sürüm).
 
 ### `SpriteApi`: resimler
 ```csharp
@@ -82,6 +98,17 @@ ModHooks.PayoutComputing += (CustomerController m, ref int altin) =>
 };
 ```
 Birden çok mod aynı kancaya bağlanabilir; sırayla çalışırlar. Basit sayısal ayarlar için kanca yerine `BalanceApi`/`StatApi` kullanmak daha kolaydır.
+
+## IL2CPP ile çalışmak
+
+- Oyunun listeleri `Il2CppSystem.Collections.Generic.List<T>`'dir; LINQ ve `foreach` doğrudan çalışmaz. `Il2CppList.Items(liste)` ile sar:
+  ```csharp
+  var menu = Il2CppList.Items(UpgradeManager.Instance.CurrentMenu()).Where(f => f.basePrice > 100).ToList();
+  ```
+- Diziler (`Game.Config.foods` gibi) `Il2CppReferenceArray<T>`'dir; okumak için LINQ çalışır, değiştirmek için yeni bir dizi ata.
+- **Kendi `MonoBehaviour`'unu ekleme, `AddComponent<T>()` kullanma, C# lambda'sını oyunun `Il2CppSystem.Action`'ına verme.** Bu oyunda Il2CppInterop yeni sınıf ekleyemiyor ve oyun çöker. Her karede kod çalıştırmak için oyunun bir `Update` metoduna Harmony postfix'i ekle (ModKit de böyle yapıyor).
+- Harmony patch'leri normal çalışır. Parametre adları oyununkiyle aynı olmalı; adları `BepInEx\interop\Il2CppCheckPlease.Runtime.dll` içinde görebilirsin.
+- Her ModKit kancasının ve olayının ilk tetiklenişi log'a `[SelfTest] ... fired (works).` olarak yazılır. Kapatmak için `BepInEx\config\com.checkplease.modkit.cfg` içinde `SelfTestLog = false`.
 
 ## Bilinen sınırlar
 

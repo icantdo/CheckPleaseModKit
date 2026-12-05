@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Il2CppCheckPlease;
 
 namespace CheckPlease.ModKit
 {
@@ -50,7 +51,7 @@ namespace CheckPlease.ModKit
         private static void Invoke(Action a)
         {
             try { a(); }
-            catch (Exception e) { ModKitPlugin.Log.LogError($"Exception in Game.Ready handler {a.Method.DeclaringType?.Name}.{a.Method.Name}: {e}"); }
+            catch (Exception e) { ModKitPlugin.Logger.LogError($"Exception in Game.Ready handler {a.Method.DeclaringType?.Name}.{a.Method.Name}: {e}"); }
         }
     }
 }

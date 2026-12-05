@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
+using Il2CppCheckPlease;
 
 namespace CheckPlease.ModKit
 {
@@ -13,9 +13,6 @@ namespace CheckPlease.ModKit
     {
         private struct Mod { public float Add; public float Mult; }
         private static readonly Dictionary<(string owner, StatId stat), Mod> mods = new Dictionary<(string, StatId), Mod>();
-
-        private static readonly FieldInfo AddField = AccessTools.Field(typeof(UpgradeManager), "statAdd");
-        private static readonly FieldInfo MultField = AccessTools.Field(typeof(UpgradeManager), "statMult");
 
         /// <summary>Sets (replaces) this owner's modifier for a stat. Use your mod's GUID as owner.</summary>
         public static void SetModifier(string owner, StatId stat, float add = 0f, float mult = 1f)
@@ -35,11 +32,13 @@ namespace CheckPlease.ModKit
         internal static void ApplyTo(UpgradeManager um)
         {
             if (mods.Count == 0) return;
-            var add = (float[])AddField.GetValue(um);
-            var mult = (float[])MultField.GetValue(um);
+            // Il2CppStructArray writes straight into the game's arrays.
+            var add = um.statAdd;
+            var mult = um.statMult;
             foreach (var kv in mods)
             {
                 int i = (int)kv.Key.stat;
+                if (i < 0 || i >= add.Length || i >= mult.Length) continue;
                 add[i] += kv.Value.Add;
                 mult[i] *= kv.Value.Mult;
             }
@@ -52,8 +51,9 @@ namespace CheckPlease.ModKit
     {
         private static void Postfix(UpgradeManager __instance)
         {
+            SelfTest.Fired("StatApi re-apply (UpgradeManager.ApplyAllPurchased)");
             try { StatApi.ApplyTo(__instance); }
-            catch (Exception e) { ModKitPlugin.Log.LogError($"StatApi re-apply failed: {e}"); }
+            catch (Exception e) { ModKitPlugin.Logger.LogError($"StatApi re-apply failed: {e}"); }
         }
     }
 }

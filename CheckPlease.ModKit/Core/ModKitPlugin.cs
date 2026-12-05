@@ -3,47 +3,71 @@ using System.Collections.Generic;
 using System.Linq;
 using BepInEx;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
+using Il2CppCheckPlease;
 using UnityEngine;
 
 namespace CheckPlease.ModKit
 {
-    /// <summary>BepInEx entry point. Polls from Update until the game has booted, then raises <see cref="Game.Ready"/>.</summary>
+    /// <summary>BepInEx 6 (IL2CPP) entry point. A postfix on <c>GameManager.Update</c> polls until the game has booted, then raises <see cref="Game.Ready"/>.</summary>
     /// <remarks>
-    /// Nothing game-related may run inside Awake: on Unity 6 the chainloader runs during the
-    /// assembly-loaded lifecycle, where touching game types or starting coroutines crashes natively.
+    /// Nothing game-related may run inside Load: the chainloader runs before the game's managers exist.
+    /// ModKit never injects classes into IL2CPP (no custom MonoBehaviour, no managed-to-IL2CPP delegates):
+    /// on Unity 6000.5 Il2CppInterop's ClassInjector cannot find Class::Init and crashes. Everything goes through Harmony instead.
     /// </remarks>
     [BepInPlugin(PluginInfo.Guid, PluginInfo.Name, PluginInfo.Version)]
-    public class ModKitPlugin : BaseUnityPlugin
+    public class ModKitPlugin : BasePlugin
     {
-        internal static ManualLogSource Log;
+        internal static ManualLogSource Logger;
         internal static Harmony Harmony;
         internal static readonly List<string> failedPatches = new List<string>();
-        private bool done;
 
-        private void Awake()
+        public override void Load()
         {
-            Log = Logger;
-            Log.LogInfo($"{PluginInfo.Name} {PluginInfo.Version} loaded, waiting for game...");
+            Logger = Log;
+            SelfTest.Enabled = Config.Bind("Diagnostics", "SelfTestLog", true,
+                "Log the first time each ModKit hook and event fires, to confirm it works in this game version.").Value;
+            Harmony = new Harmony(PluginInfo.Guid);
+            try
+            {
+                var update = AccessTools.Method(typeof(GameManager), "Update")
+                    ?? throw new MissingMethodException("GameManager.Update not found");
+                Harmony.Patch(update, postfix: new HarmonyMethod(typeof(ModKitPlugin), nameof(GameManagerUpdatePostfix)));
+                Logger.LogInfo($"{PluginInfo.Name} {PluginInfo.Version} loaded, waiting for game...");
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"ModKit cannot start: could not hook GameManager.Update. No mod that needs ModKit will work. Reason: {e}");
+            }
         }
 
-        private void Update()
+        private static bool started;
+
+        // Runs every frame once GameManager exists; after startup it returns immediately.
+        private static void GameManagerUpdatePostfix()
         {
-            if (done) return;
-            if (!WaitForGame()) return;
-            done = true;
-            enabled = false;
+            if (started) return;
+            try
+            {
+                if (!WaitForGame()) return;
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"ModKit startup failed: {e}");
+            }
+            started = true;
         }
 
-        private bool WaitForGame()
+        private static bool WaitForGame()
         {
             if (!Game.IsReady) return false;
-            Log.LogInfo($"Game version {Application.version}; ModKit {PluginInfo.Version} was written against the demo build.");
-            Harmony = new Harmony(PluginInfo.Guid);
+            Logger.LogInfo($"Game version {Application.version}; ModKit {PluginInfo.Version} targets the full release (IL2CPP).");
             ApplyPatches();
-            Log.LogInfo($"Game ready. Map='{GameManager.Instance.CurrentMap?.mapId}', day={GameManager.Instance.DayNumber}");
+            Logger.LogInfo($"Game ready. Map='{GameManager.Instance.CurrentMap?.mapId}', day={GameManager.Instance.DayNumber}");
             ModEvents.Hook();
-            Log.LogInfo("Tunable balance values: " + string.Join(", ", BalanceApi.Names()));
+            Logger.LogInfo("Tunable balance values: " + string.Join(", ", BalanceApi.Names()));
+            Logger.LogInfo("Maps: " + string.Join(", ", Game.Config.maps.Where(m => m != null).Select(m => m.mapId)));
             JsonModLoader.LoadAll();
             Game.RaiseReady();
             return true;
@@ -71,15 +95,15 @@ namespace CheckPlease.ModKit
                 catch (Exception e)
                 {
                     failedPatches.Add(type.Name);
-                    Log.LogError($"Patch '{type.Name}' could not be applied; the feature it powers will NOT work. " +
-                                 $"The game was probably updated. Reason: {e.Message}");
+                    Logger.LogError($"Patch '{type.Name}' could not be applied; the feature it powers will NOT work. " +
+                                    $"The game was probably updated. Reason: {e.Message}");
                 }
             }
 
-            Log.LogInfo($"Applied {ok}/{patchClasses.Count} patches: " +
-                        string.Join(", ", Harmony.GetPatchedMethods().Select(m => m.DeclaringType.Name + "." + m.Name)));
+            Logger.LogInfo($"Applied {ok}/{patchClasses.Count} patches: " +
+                           string.Join(", ", Harmony.GetPatchedMethods().Select(m => m.DeclaringType.Name + "." + m.Name)));
             if (failedPatches.Count > 0)
-                Log.LogWarning("Failed patches: " + string.Join(", ", failedPatches));
+                Logger.LogWarning("Failed patches: " + string.Join(", ", failedPatches));
         }
     }
 
@@ -87,6 +111,6 @@ namespace CheckPlease.ModKit
     {
         public const string Guid = "com.checkplease.modkit";
         public const string Name = "CheckPlease ModKit";
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0";
     }
 }
