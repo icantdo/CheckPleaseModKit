@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using HarmonyLib;
+using Il2CppCheckPlease;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace CheckPlease.ModKit
@@ -22,18 +24,18 @@ namespace CheckPlease.ModKit
         /// <see cref="UpgradeEffects.UnlockFood"/> effect (that upgrade is then sold in the shop), or at <paramref name="unlockStar"/> when no recipe is sold.
         /// </param>
         /// <param name="sprite">Null borrows the first existing food's sprite. See <see cref="SpriteApi"/>.</param>
+        /// <param name="serveTemp">Full release only: how the dish is served (hot dishes cool down, cold ones melt).</param>
         public static FoodDefinition AddFood(
             string id, string displayName, int price, FoodType type, BaseIngredient ingredient,
             Sprite sprite = null, float cookTime = 8f, float eatTime = 10f,
             bool unlockedByDefault = true, BaseIngredient? secondIngredient = null,
-            string unlockMapId = null, int unlockStar = 1)
+            string unlockMapId = null, int unlockStar = 1, FoodTemperature? serveTemp = null)
         {
             var cfg = RequireConfig();
             var existing = cfg.GetFood(id);
-            if (existing != null) { ModKitPlugin.Log.LogWarning($"Food '{id}' already exists; returning existing."); return existing; }
+            if (existing != null) { ModKitPlugin.Logger.LogWarning($"Food '{id}' already exists; returning existing."); return existing; }
 
-            var f = ScriptableObject.CreateInstance<FoodDefinition>();
-            f.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            var f = Create<FoodDefinition>();
             f.name = "Food_" + id;
             f.id = id;
             f.displayName = displayName;
@@ -48,10 +50,11 @@ namespace CheckPlease.ModKit
             f.baseIngredient = ingredient;
             f.hasSecondIngredient = secondIngredient.HasValue;
             if (secondIngredient.HasValue) f.secondIngredient = secondIngredient.Value;
+            if (serveTemp.HasValue) f.serveTemp = serveTemp.Value;
 
-            cfg.foods = cfg.foods.Concat(new[] { f }).ToArray();
+            cfg.foods = new Il2CppReferenceArray<FoodDefinition>(cfg.foods.Concat(new[] { f }).ToArray());
             InvalidateLookups(cfg);
-            ModKitPlugin.Log.LogInfo($"Registered food '{id}'");
+            ModKitPlugin.Logger.LogInfo($"Registered food '{id}'");
             return f;
         }
 
@@ -70,10 +73,9 @@ namespace CheckPlease.ModKit
         {
             var cfg = RequireConfig();
             var existing = cfg.GetUpgrade(id);
-            if (existing != null) { ModKitPlugin.Log.LogWarning($"Upgrade '{id}' already exists; returning existing."); return existing; }
+            if (existing != null) { ModKitPlugin.Logger.LogWarning($"Upgrade '{id}' already exists; returning existing."); return existing; }
 
-            var u = ScriptableObject.CreateInstance<UpgradeDefinition>();
-            u.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            var u = Create<UpgradeDefinition>();
             u.name = "Upg_" + id;
             u.upgradeId = id;
             u.displayName = displayName;
@@ -83,7 +85,8 @@ namespace CheckPlease.ModKit
             u.cost = cost;
             u.requiredStars = requiredStars;
             u.prerequisiteId = prerequisiteId;
-            u.effects = new List<UpgradeEffect>(effects ?? Enumerable.Empty<UpgradeEffect>());
+            u.effects = new Il2CppSystem.Collections.Generic.List<UpgradeEffect>();
+            foreach (var e in effects ?? Enumerable.Empty<UpgradeEffect>()) u.effects.Add(e);
 
             int added = 0;
             foreach (var map in cfg.maps)
@@ -92,24 +95,41 @@ namespace CheckPlease.ModKit
                 map.upgrades.Add(u);
                 added++;
             }
-            if (added == 0) ModKitPlugin.Log.LogWarning($"Upgrade '{id}' was not added to any map (mapId='{mapId}').");
+            if (added == 0) ModKitPlugin.Logger.LogWarning($"Upgrade '{id}' was not added to any map (mapId='{mapId}').");
 
             InvalidateLookups(cfg);
             // Re-apply owned upgrades: a purchase from an earlier session may only now resolve to a definition.
             UpgradeManager.Instance?.ApplyAllPurchased();
-            ModKitPlugin.Log.LogInfo($"Registered upgrade '{id}' on {added} map(s)");
+            ModKitPlugin.Logger.LogInfo($"Registered upgrade '{id}' on {added} map(s)");
             return u;
         }
 
-        private static Sprite FindAnyUpgradeIcon(GameConfig cfg) =>
-            cfg.characterUpgrades.Where(x => x != null && x.icon != null).Select(x => x.icon).FirstOrDefault()
-            ?? cfg.maps.Where(m => m != null).SelectMany(m => m.upgrades).Where(x => x != null && x.icon != null).Select(x => x.icon).FirstOrDefault();
+        private static T Create<T>() where T : ScriptableObject
+        {
+            var o = ScriptableObject.CreateInstance(Il2CppType.Of<T>()).Cast<T>();
+            o.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+            return o;
+        }
+
+        private static Sprite FindAnyUpgradeIcon(GameConfig cfg)
+        {
+            foreach (var x in cfg.characterUpgrades)
+                if (x != null && x.icon != null) return x.icon;
+            foreach (var m in cfg.maps)
+            {
+                if (m == null) continue;
+                foreach (var x in Il2CppList.Items(m.upgrades))
+                    if (x != null && x.icon != null) return x.icon;
+            }
+            return null;
+        }
 
         // GameConfig builds its id -> definition dictionaries once and never refreshes them.
         private static void InvalidateLookups(GameConfig cfg)
         {
-            foreach (var name in new[] { "foodById", "upgradeById", "mapById" })
-                AccessTools.Field(typeof(GameConfig), name).SetValue(cfg, null);
+            cfg.foodById = null;
+            cfg.upgradeById = null;
+            cfg.mapById = null;
         }
 
         private static GameConfig RequireConfig() =>
@@ -130,6 +150,20 @@ namespace CheckPlease.ModKit
         /// <summary>Turns on a map object (a MapToggleObject id in the map prefab).</summary>
         public static UpgradeEffect EnableMapObject(string toggleId) =>
             new UpgradeEffect { type = UpgradeEffectType.EnableMapObject, mapObjectId = toggleId };
+    }
+
+    /// <summary>Helpers for the game's IL2CPP lists, which do not support LINQ or foreach directly.</summary>
+    public static class Il2CppList
+    {
+        /// <summary>Enumerates an <c>Il2CppSystem.Collections.Generic.List</c> (null-safe).</summary>
+        public static IEnumerable<T> Items<T>(Il2CppSystem.Collections.Generic.List<T> list)
+        {
+            if (list == null) yield break;
+            for (int i = 0; i < list.Count; i++) yield return list[i];
+        }
+
+        /// <summary>Copies an <c>Il2CppSystem.Collections.Generic.List</c> into a regular <see cref="List{T}"/>.</summary>
+        public static List<T> ToManaged<T>(Il2CppSystem.Collections.Generic.List<T> list) => Items(list).ToList();
     }
 
     /// <summary>Loading sprites for custom content.</summary>
@@ -159,7 +193,7 @@ namespace CheckPlease.ModKit
                     pixels[y * w + x] = edge ? border32 : fill32;
                 }
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { name = "ModKit_Square" };
-            tex.SetPixels32(pixels);
+            tex.SetPixels32(new Il2CppStructArray<Color32>(pixels));
             tex.Apply();
             tex.hideFlags |= HideFlags.DontUnloadUnusedAsset;
             var s = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), ppu);
@@ -167,15 +201,18 @@ namespace CheckPlease.ModKit
             return s;
         }
 
-        // UnityEngine.ImageConversionModule targets netstandard 2.1, which this net472 project cannot reference, so call it by reflection.
-        private static readonly System.Reflection.MethodInfo LoadImageMethod =
-            Type.GetType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule")
-                ?.GetMethod("LoadImage", new[] { typeof(Texture2D), typeof(byte[]) });
-
-        private static bool LoadImage(Texture2D tex, byte[] data)
+        // The interop wrapper ImageConversion.LoadImage(Texture2D, byte[]) goes through Il2CppSystem.ReadOnlySpan<byte>.GetPinnableReference,
+        // which does not exist in this game's mscorlib (MissingMethodException). Call the engine function underneath it directly.
+        private static unsafe bool LoadImage(Texture2D tex, byte[] data)
         {
-            if (LoadImageMethod == null) throw new InvalidOperationException("UnityEngine.ImageConversion.LoadImage not found.");
-            return (bool)LoadImageMethod.Invoke(null, new object[] { tex, data });
+            if (data == null || data.Length == 0) return false;
+            IntPtr native = UnityEngine.Object.MarshalledUnityObject.MarshalNotNull(tex);
+            if (native == IntPtr.Zero) throw new InvalidOperationException("texture has no native object");
+            fixed (byte* p = data)
+            {
+                var span = new UnityEngine.Bindings.ManagedSpanWrapper(p, data.Length);
+                return ImageConversion.LoadImage_Injected(native, ref span, false);
+            }
         }
 
         /// <summary>Loads a PNG file as a sprite (centered pivot). Returns null and logs if the file is missing or invalid.</summary>
@@ -183,9 +220,10 @@ namespace CheckPlease.ModKit
         {
             try
             {
-                if (!File.Exists(path)) { ModKitPlugin.Log.LogWarning($"Sprite file not found: {path}"); return null; }
+                if (!File.Exists(path)) { ModKitPlugin.Logger.LogWarning($"Sprite file not found: {path}"); return null; }
                 var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = Path.GetFileNameWithoutExtension(path) };
-                if (!LoadImage(tex, File.ReadAllBytes(path))) { ModKitPlugin.Log.LogWarning($"Not a valid image: {path}"); return null; }
+                if (!LoadImage(tex, File.ReadAllBytes(path)))
+                { ModKitPlugin.Logger.LogWarning($"Not a valid image: {path}"); return null; }
                 tex.filterMode = FilterMode.Bilinear;
                 tex.hideFlags |= HideFlags.DontUnloadUnusedAsset;
                 if (fitTo != null) pixelsPerUnit = Mathf.Max(tex.width, tex.height) / (Mathf.Max(fitTo.rect.width, fitTo.rect.height) / fitTo.pixelsPerUnit); // same world size as fitTo
@@ -195,7 +233,7 @@ namespace CheckPlease.ModKit
             }
             catch (Exception e)
             {
-                ModKitPlugin.Log.LogError($"Failed to load sprite '{path}': {e}");
+                ModKitPlugin.Logger.LogError($"Failed to load sprite '{path}': {e}");
                 return null;
             }
         }

@@ -1,5 +1,6 @@
 using System;
 using HarmonyLib;
+using Il2CppCheckPlease;
 
 namespace CheckPlease.ModKit
 {
@@ -81,7 +82,7 @@ namespace CheckPlease.ModKit
         }
 
         private static void Fail(Delegate d, Exception e) =>
-            ModKitPlugin.Log.LogError($"Mod hook handler {d.Method.DeclaringType?.Name}.{d.Method.Name} threw: {e}");
+            ModKitPlugin.Logger.LogError($"Mod hook handler {d.Method.DeclaringType?.Name}.{d.Method.Name} threw: {e}");
     }
 
     // ---- Harmony patches that feed the hooks ----
@@ -89,30 +90,51 @@ namespace CheckPlease.ModKit
     [HarmonyPatch(typeof(CustomerController), nameof(CustomerController.ApplyHappiness))]
     internal static class Patch_ApplyHappiness
     {
-        private static void Prefix(CustomerController __instance, ref float delta) => ModHooks.RaiseHappiness(__instance, ref delta);
+        private static bool seen;
+        private static void Prefix(CustomerController __instance, ref float delta)
+        {
+            if (!seen) { seen = true; SelfTest.Fired("hook HappinessChanging (CustomerController.ApplyHappiness)"); }
+            ModHooks.RaiseHappiness(__instance, ref delta);
+        }
     }
 
     [HarmonyPatch(typeof(EconomyManager), nameof(EconomyManager.ComputePayout))]
     internal static class Patch_ComputePayout
     {
-        private static void Postfix(CustomerController c, ref int __result) => ModHooks.RaisePayout(c, ref __result);
+        private static void Postfix(CustomerController c, ref int __result)
+        {
+            SelfTest.Fired("hook PayoutComputing (EconomyManager.ComputePayout)");
+            ModHooks.RaisePayout(c, ref __result);
+        }
     }
 
-    [HarmonyPatch(typeof(OrderManager), "CookTime")]
+    [HarmonyPatch(typeof(OrderManager), nameof(OrderManager.CookTime))]
     internal static class Patch_CookTime
     {
-        private static void Postfix(FoodDefinition food, ref float __result) => ModHooks.RaiseCookTime(food, ref __result);
+        private static void Postfix(FoodDefinition food, ref float __result)
+        {
+            SelfTest.Fired("hook CookTimeComputing (OrderManager.CookTime)");
+            ModHooks.RaiseCookTime(food, ref __result);
+        }
     }
 
     [HarmonyPatch(typeof(CustomerSpawner), nameof(CustomerSpawner.NextInterval))]
     internal static class Patch_NextInterval
     {
-        private static void Postfix(ref float __result) => ModHooks.RaiseSpawnInterval(ref __result);
+        private static void Postfix(ref float __result)
+        {
+            SelfTest.Fired("hook SpawnIntervalComputing (CustomerSpawner.NextInterval)");
+            ModHooks.RaiseSpawnInterval(ref __result);
+        }
     }
 
     [HarmonyPatch(typeof(OrderManager), nameof(OrderManager.GenerateOrder))]
     internal static class Patch_GenerateOrder
     {
-        private static void Postfix(CustomerController customer, ref FoodDefinition __result) => ModHooks.RaiseOrder(customer, ref __result);
+        private static void Postfix(CustomerController customer, ref FoodDefinition __result)
+        {
+            SelfTest.Fired("hook OrderChoosing (OrderManager.GenerateOrder)");
+            ModHooks.RaiseOrder(customer, ref __result);
+        }
     }
 }

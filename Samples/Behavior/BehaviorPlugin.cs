@@ -1,6 +1,7 @@
 using System.Linq;
 using BepInEx;
-using CheckPlease;
+using BepInEx.Unity.IL2CPP;
+using Il2CppCheckPlease;
 using CheckPlease.ModKit;
 using UnityEngine;
 
@@ -9,15 +10,15 @@ namespace Behavior
     /// <summary>Sample mod using every gameplay hook.</summary>
     [BepInPlugin("com.example.behavior", "Behavior Sample", "1.0.0")]
     [BepInDependency("com.checkplease.modkit")]
-    public class BehaviorPlugin : BaseUnityPlugin
+    public class BehaviorPlugin : BasePlugin
     {
-        private void Awake() => Game.Ready += Register;
+        public override void Load() => Game.Ready += Register;
 
         // Logs each hook the first time it really changes something, so you can see it working without spamming the log.
         private readonly System.Collections.Generic.HashSet<string> logged = new System.Collections.Generic.HashSet<string>();
         private void LogOnce(string key, string message)
         {
-            if (logged.Add(key)) Logger.LogInfo(message);
+            if (logged.Add(key)) Log.LogInfo(message);
         }
 
         private void Register()
@@ -60,7 +61,8 @@ namespace Behavior
             ModHooks.OrderChoosing += (CustomerController c, ref FoodDefinition food) =>
             {
                 if (Random.value > 0.25f) return;
-                var priciest = UpgradeManager.Instance.CurrentMenu()
+                // Game lists are IL2CPP lists: wrap them with Il2CppList.Items to use LINQ.
+                var priciest = Il2CppList.Items(UpgradeManager.Instance.CurrentMenu())
                     .Where(f => !c.IsAllergicTo(f))
                     .OrderByDescending(f => f.basePrice)
                     .FirstOrDefault();
@@ -71,7 +73,7 @@ namespace Behavior
                 }
             };
 
-            Logger.LogInfo("Behavior Sample active: patient guests, happy-guest bonus, fast desserts, quicker spawns, splurging guests.");
+            Log.LogInfo("Behavior Sample active: patient guests, happy-guest bonus, fast desserts, quicker spawns, splurging guests.");
         }
     }
 }

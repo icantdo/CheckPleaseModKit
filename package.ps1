@@ -3,7 +3,7 @@
     CheckPlease.ModKit-vX.Y.Z.zip          -> oyun klasorune cikarilir (BepInEx/plugins/CheckPlease.ModKit/...)
     CheckPlease.ModKit-Samples-vX.Y.Z.zip  -> ornek modlar (istege bagli)
 
-  Kullanim:  ./package.ps1            (oyun yolu farkliysa: ./package.ps1 -GameDir "D:\Oyunlar\Check Please! Demo")
+  Kullanim:  ./package.ps1            (oyun yolu farkliysa: ./package.ps1 -GameDir "D:\Oyunlar\Check Please")
   Oyunun kendi DLL'leri pakete GIRMEZ.
 #>
 param([string]$GameDir = "")
@@ -48,7 +48,7 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 # ---- ModKit paketi ----
 Build "CheckPlease.ModKit"
-$out = "$root\CheckPlease.ModKit\bin\Release\net472"
+$out = "$root\CheckPlease.ModKit\bin\Release\net6.0"
 $plug = "$stage\core\BepInEx\plugins\CheckPlease.ModKit"
 New-Item -ItemType Directory -Force $plug | Out-Null
 Copy-Item "$out\CheckPlease.ModKit.dll" $plug
@@ -63,7 +63,7 @@ foreach ($s in $samples) {
     Build "Samples\$s"
     $d = "$stage\samples\BepInEx\plugins\$s"
     New-Item -ItemType Directory -Force $d | Out-Null
-    Copy-Item "$root\Samples\$s\bin\Release\net472\$s.dll" $d
+    Copy-Item "$root\Samples\$s\bin\Release\net6.0\$s.dll" $d
 }
 $jd = "$stage\samples\BepInEx\plugins\JsonSample"
 New-Item -ItemType Directory -Force $jd | Out-Null

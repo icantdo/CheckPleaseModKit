@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
+    <TargetFramework>net6.0</TargetFramework>
     <AssemblyName>CheckPlease.ModKit</AssemblyName>
     <RootNamespace>CheckPlease.ModKit</RootNamespace>
     <LangVersion>latest</LangVersion>
@@ -10,21 +10,15 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
-    <ManagedDir>$(GameDir)\CheckPlease_Data\Managed</ManagedDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Reference Include="$(GameDir)\BepInEx\core\BepInEx.dll" Private="false" />
-    <Reference Include="$(GameDir)\BepInEx\core\0Harmony.dll" Private="false" />
-    <Reference Include="$(ManagedDir)\CheckPlease.Runtime.dll" Private="false" />
-    <Reference Include="$(ManagedDir)\UnityEngine*.dll" Private="false" />
-    <Reference Include="$(ManagedDir)\Unity.TextMeshPro.dll" Private="false" />
-    <Reference Include="$(ManagedDir)\DOTween*.dll" Private="false" />
-    <Reference Include="$(ManagedDir)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\0Harmony.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(InteropDir)\*.dll" Private="false" />
   </ItemGroup>
 
   <!-- Copy the built plugin into the game's BepInEx/plugins folder -->

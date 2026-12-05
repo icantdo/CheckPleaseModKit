@@ -1,6 +1,6 @@
 # Kod yazmadan mod yapmak (mod.json)
 
-Gerekenler: BepInEx 5 ve ModKit (`CheckPlease.ModKit.dll`) `BepInEx/plugins` içinde kurulu olmalı.
+Gerekenler: BepInEx 6 (IL2CPP) ve ModKit (`CheckPlease.ModKit.dll`) `BepInEx/plugins` içinde kurulu olmalı.
 
 1. `BepInEx/plugins/` içinde bir klasör aç, örn. `BepInEx/plugins/BenimModum/`.
 2. İçine `mod.json` dosyasını koy (kullandığın PNG resimleri de aynı klasöre).
@@ -48,12 +48,13 @@ Statlar: `MoveSpeed`, `OrderDisplayTime`, `CounterCapacity`, `FoodPriceMultiplie
 {
   "id": "benim_pastam", "name": "Benim Pastam", "price": 160,
   "type": "Sweet",                // MainDish | Sweet | Beverage
-  "ingredient": "Flora",          // Meat | Poultry | Seafood | Flora | Dairy | Grains
+  "ingredient": "Flora",          // Meat | Poultry | Seafood | Flora | Dairy | Grains | Nuts
   "secondIngredient": "Dairy",    // isteğe bağlı
   "cookTime": 7, "eatTime": 9,    // saniye, isteğe bağlı (varsayılan 8 / 10)
   "unlockedByDefault": false,     // false: tarif geliştirmesi gerekir
-  "unlockMapId": "forest1",       // isteğe bağlı: sadece bu haritada
+  "unlockMapId": "tavern",        // isteğe bağlı: sadece bu haritada
   "unlockStar": 1,                // isteğe bağlı
+  "serveTemp": "Cold",            // isteğe bağlı: Hot | Cold | None (sıcak yemek soğur, soğuk olan erir)
   "sprite": "pasta.png"           // isteğe bağlı: mod.json'un yanındaki PNG
 }
 ```
@@ -66,7 +67,7 @@ Statlar: `MoveSpeed`, `OrderDisplayTime`, `CounterCapacity`, `FoodPriceMultiplie
   "id": "benim_pasta_tarifi", "name": "Pasta Tarifi", "description": "Benim Pastam'ı açar.",
   "cost": 150,
   "category": "KitchenAndFood",   // KitchenAndFood (şef) | Character | Cosmetic | Expansion (garson)
-  "map": "forest1",               // isteğe bağlı: yazmazsan her harita
+  "map": "tavern",                // isteğe bağlı: yazmazsan her harita
   "requiredStars": 1,             // isteğe bağlı
   "prerequisite": "baska_id",     // isteğe bağlı: önce bu geliştirme alınmalı
   "icon": "pasta.png",            // isteğe bağlı
@@ -83,5 +84,6 @@ Statlar: `MoveSpeed`, `OrderDisplayTime`, `CounterCapacity`, `FoodPriceMultiplie
 
 - Kimlikler (id) tüm modlar ve oyun arasında benzersiz olmalı. Var olan bir id'yi ikinci kez tanımlarsan yok sayılır ve uyarı verilir.
 - Satın aldığın şeyler oyunun kayıt dosyasına id olarak yazılır. Bir modu silersen oyun yalnızca `Unknown upgrade id in save` yazar ve çalışmaya devam eder. Denemeden önce kaydını yedekle (`%USERPROFILE%\AppData\LocalLow\dicehit\CheckPlease!\save.json`).
-- Demo'da sadece iki harita oynanabilir. Format tam oyunda da aynı kalacak şekilde tasarlandı.
-- Bu belgedeki örneklerde açıklama için `//` yorumları var. JSON yorum desteklemez; örnekleri kendi `mod.json` dosyana kopyalarken yorumları sil.
+- Harita kimlikleri oyun açılışında log'da `Maps: ...` satırında yazar (tam sürümde 11 harita).
+- Resim yüklenemezse yemek/geliştirme yine eklenir, yer tutucu resimle gelir ve log'da uyarı çıkar.
+- `//` ve `/* */` yorumları ile sondaki fazla virgüller kabul edilir; örnekleri olduğu gibi kopyalayabilirsin.
