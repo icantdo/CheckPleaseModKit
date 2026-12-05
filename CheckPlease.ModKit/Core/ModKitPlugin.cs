@@ -120,6 +120,6 @@ namespace CheckPlease.ModKit
     {
         public const string Guid = "com.checkplease.modkit";
         public const string Name = "CheckPlease ModKit";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
     }
 }

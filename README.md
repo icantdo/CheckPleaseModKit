@@ -52,7 +52,8 @@ dotnet build CheckPlease.ModKit -c Release
 
 - **Sınıf ekleme çalışmıyor.** Bu Unity sürümünde Il2CppInterop `Class::Init` fonksiyonunu bulamıyor; `AddComponent<T>()`, kendi `MonoBehaviour`'un veya bir C# delegate'ini `Il2CppSystem.Action`'a çevirmek çöker. ModKit bunların hiçbirini kullanmaz (her şey Harmony ile); modlarında sen de kullanma. Her karede bir şey çalıştırman gerekirse oyunun bir `Update` metoduna Harmony postfix'i ekle.
 - **`ImageConversion.LoadImage` çalışmıyor** (`MissingMethodException`). PNG için `SpriteApi.FromPng` kullan; ModKit bunu atlatır.
-- Log'daki `Interop assemblies are possibly out of date` ve `Failed to preload ... PhysicsCore2DModule` uyarıları zararsızdır.
+- **Oyun güncellenince oyun açılışta çökerse** (`BepInEx\ErrorLog.log` içinde `AccessViolationException ... il2cpp_runtime_invoke`): `BepInEx\interop\` eski sürümden kalmıştır. Interop DLL'lerini yeni oyun sürümü için MelonLoader ile yeniden üret ve `BepInEx\interop\` içine kopyala. Log'daki `Interop assemblies are possibly out of date` uyarısı oyun güncellemesinden sonra görünüyorsa bu yüzdendir; yeniden ürettikten sonra uyarıda yazan hash'i `BepInEx\interopssembly-hash.txt` dosyasına yazarak susturabilirsin.
+- Log'daki `Failed to preload ... PhysicsCore2DModule` uyarısı zararsızdır.
 
 ## Lisans
 

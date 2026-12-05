@@ -1,5 +1,10 @@
 # Değişiklik günlüğü
 
+## 0.2.1
+
+- 5 Aralık 2026 oyun güncellemesiyle uyumluluk doğrulandı. Güncelleme yalnızca yeni alan/metot ekliyor; ModKit API'si değişmedi.
+- Oyun güncellendikten sonra eski `BepInEx\interop\` DLL'leri açılışta `AccessViolationException` ile çökmeye yol açar. README'deki "Bilinen sorunlar" bölümüne interop'u yeniden üretme adımları eklendi.
+
 ## 0.2.0
 
 Check Please! **tam sürümüne** (Unity 6000.5, IL2CPP) geçiş. Demo için 0.1.0 kullanılmaya devam edilebilir.
